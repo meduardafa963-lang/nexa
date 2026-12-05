@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-strong: var(--surface-strong);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-instrument), ui-serif, Georgia, "Times New Roman", serif;
+
+  --radius-card: 1.125rem;
+}
+
+:root {
+  --canvas: #fefeff;
+  --surface: #ffffff;
+  --surface-muted: #f7f5fc;
+  --surface-strong: #efebf9;
+  --line: #e8e3f3;
+  --line-strong: #d6cfe8;
+  --ink: #160c3d;
+  --ink-soft: #5b5578;
+  --ink-faint: #8b85a3;
+  --primary: #504d9c;
+  --primary-hover: #463688;
+  --primary-soft: #ede9fb;
+  --on-primary: #ffffff;
+  --accent: #aa5dc6;
+  --accent-soft: #f6ecfa;
+  --info: #195699;
+  --success: #1f7a5a;
+  --warning: #a15c0a;
+  --danger: #b3261e;
+  --ring: #504d9c;
+
+  --aurora-1: color-mix(in srgb, #dbc9f9 62%, transparent);
+  --aurora-2: color-mix(in srgb, #bc92cd 30%, transparent);
+  --aurora-3: color-mix(in srgb, #307ec0 14%, transparent);
+
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #0c0918;
+  --surface: #141024;
+  --surface-muted: #1a1530;
+  --surface-strong: #221b3b;
+  --line: #2a2344;
+  --line-strong: #3a3160;
+  --ink: #f5f2ff;
+  --ink-soft: #b4adcc;
+  --ink-faint: #847da3;
+  --primary: #a79bf0;
+  --primary-hover: #b9aff5;
+  --primary-soft: #241d3f;
+  --on-primary: #120c2b;
+  --accent: #c77de0;
+  --accent-soft: #2a1b36;
+  --info: #7fb2ea;
+  --success: #55b993;
+  --warning: #e0a64f;
+  --danger: #f08a84;
+  --ring: #a79bf0;
+
+  --aurora-1: color-mix(in srgb, #4a3a8c 46%, transparent);
+  --aurora-2: color-mix(in srgb, #6a3f83 26%, transparent);
+  --aurora-3: color-mix(in srgb, #1f4a7a 22%, transparent);
+
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--accent) 26%, transparent);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--ink-faint);
+    opacity: 1;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0.55;
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Subtle ambience: two soft light sources, no hard gradients. */
+.aurora {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-image:
+    radial-gradient(58rem 32rem at 12% -10%, var(--aurora-1), transparent 62%),
+    radial-gradient(42rem 26rem at 88% 4%, var(--aurora-2), transparent 66%),
+    radial-gradient(40rem 30rem at 50% 118%, var(--aurora-3), transparent 70%);
+  opacity: 0.85;
+}
+
+.dark .aurora {
+  opacity: 0.7;
+}
+
+.grid-lines {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(70% 60% at 50% 30%, black, transparent 75%);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 100;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgb(22 12 61 / 0.16);
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+}

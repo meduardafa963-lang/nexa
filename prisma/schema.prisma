@@ -1,0 +1,820 @@
+// NEXA — data model, Phase 1 + Phase 2 (social core) slice.
+//
+// Provider is PostgreSQL (development and production). Enumerated values are
+// still validated at the application layer (lib/constants/domain.ts, Zod) and
+// stored as strings; converting them to native enums is an optional follow-up
+// described in docs/DATABASE.md. Local development needs a PostgreSQL instance
+// (docker-compose.yml provides one).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  passwordHash String?
+  displayName  String
+
+  // "STUDENT" | "TEACHER" | "COMPANY" | "UNIVERSITY" — see AccountType in
+  // lib/constants/domain.ts. Never trusted from the client on privileged paths.
+  accountType String
+
+  // "ACTIVE" | "SUSPENDED" | "PENDING_REVIEW"
+  status String @default("ACTIVE")
+
+  // Platform staff flag. Not settable through any public action; only via
+  // seed/database. Gates /admin in Phase 4.
+  isPlatformAdmin Boolean @default(false)
+
+  // Age assurance. birthDate is required because eligibility rules, age-gated
+  // opportunities and minor protections depend on it (LGPD data minimization:
+  // date only, never displayed publicly).
+  birthDate DateTime
+  guardianAcknowledgedAt DateTime?
+  termsAcceptedAt DateTime
+  emailVerifiedAt DateTime?
+
+  lastLoginAt DateTime?
+  onboardingCompletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profile   Profile?
+  sessions  Session[]
+  resetTokens PasswordResetToken[]
+  auditLogs AuditLog[] @relation("AuditActor")
+
+  // Phase 2 — social graph and content
+  following         Follow[] @relation("Following")
+  followers         Follow[] @relation("Followers")
+  posts             Post[] @relation("PostAuthor")
+  postLikes         PostLike[]
+  comments          Comment[]
+  savedPosts        SavedPost[]
+  ownedCommunities  Community[] @relation("CommunityOwner")
+  communityMembers  CommunityMember[]
+  communityMessages CommunityMessage[]
+  notifications     Notification[] @relation("NotificationRecipient")
+  notificationsSent Notification[] @relation("NotificationActor")
+  reportsFiled      Report[] @relation("ReportReporter")
+  reportsResolved   Report[] @relation("ReportResolver")
+  notificationPreference NotificationPreference?
+  calendarEvents    CalendarEvent[]
+  skills            UserSkill[]
+  skillsValidated   UserSkill[] @relation("SkillValidatedBy")
+  skillValidationRequests SkillValidation[] @relation("SkillValidationRequester")
+  skillValidationsGiven   SkillValidation[] @relation("SkillValidationTeacher")
+  portfolioItems          PortfolioItem[]
+  ownedProjects           Project[] @relation("ProjectOwner")
+  projectMemberships      ProjectMember[]
+  projectFilesUploaded    ProjectFile[] @relation("ProjectFileUploader")
+  resume                  Resume?
+  organization            Organization? @relation("OrganizationOwner")
+  organizationsReviewed   Organization[] @relation("OrganizationReviewer")
+  organizationDocuments   OrganizationDocument[] @relation("OrganizationDocumentUploader")
+  opportunitiesCreated    Opportunity[] @relation("OpportunityCreator")
+  opportunitiesModerated  Opportunity[] @relation("OpportunityModerator")
+  savedOpportunities      SavedOpportunity[]
+  opportunityApplications OpportunityApplication[]
+  mfa                     UserMfa?
+  mfaChallenges           MfaChallenge[] @relation("MfaChallengeOwner")
+  aiConversations         AiConversation[] @relation("AiConversationOwner")
+
+  @@index([accountType])
+}
+
+model Profile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  headline String?
+  bio      String?
+
+  // Academic / professional context
+  educationLevel String? // "FUNDAMENTAL_FINAL" | "ENSINO_MEDIO" | "GRADUACAO" | ...
+  institution    String?
+  course         String?
+  graduationYear Int?
+  city           String?
+  state          String?
+  country        String? @default("Brasil")
+
+  // Structured lists stored as JSON strings; each is validated with Zod on
+  // write and parsed with a typed helper on read. Migrating to jsonb is an
+  // optional follow-up.
+  interests      String @default("[]") // string[]
+  knowledgeAreas String @default("[]") // string[]
+  goals          String @default("[]") // string[]
+
+  // Per-field visibility: PUBLIC | MEMBERS | PRIVATE. Minimal by default.
+  privacy String @default("{\"profile\":\"MEMBERS\",\"bio\":\"MEMBERS\",\"institution\":\"MEMBERS\",\"city\":\"PRIVATE\",\"interests\":\"MEMBERS\"}")
+
+  avatarUpdatedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  // SHA-256 of the opaque cookie token; the raw token never touches the DB.
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+  lastSeenAt DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/* -------------------------------------------------------------- Phase 4 — MFA */
+
+/// Two-factor authentication (TOTP, RFC 6238). The shared secret is stored
+/// encrypted with AES-256-GCM using a key derived from AUTH_SECRET, never in
+/// plain text. Platform admins and institutional accounts must enroll before
+/// they can reach the app.
+model UserMfa {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  secretEncrypted String
+  /// Highest accepted TOTP counter, so the same code cannot be replayed.
+  lastStep   Int      @default(0)
+  enabledAt  DateTime @default(now())
+  lastUsedAt DateTime?
+  updatedAt  DateTime @updatedAt
+
+  recoveryCodes MfaRecoveryCode[]
+}
+
+/// One-time recovery codes. Only SHA-256 hashes (peppered with AUTH_SECRET) are
+/// kept; a code is consumed on first use.
+model MfaRecoveryCode {
+  id        String  @id @default(cuid())
+  userMfaId String
+  userMfa   UserMfa @relation(fields: [userMfaId], references: [id], onDelete: Cascade)
+  codeHash  String  @unique
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userMfaId])
+}
+
+/// Short-lived sign-in/enrollment challenge. The raw token lives only in an
+/// httpOnly cookie; this row stores its hash. An enrollment challenge holds the
+/// not-yet-confirmed secret, encrypted, and — until acknowledged — the freshly
+/// generated recovery codes for a single display.
+model MfaChallenge {
+  id        String @id @default(cuid())
+  tokenHash String @unique
+  userId    String
+  user      User   @relation("MfaChallengeOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  /// "VERIFY" | "ENROLL"
+  purpose                String
+  pendingSecretEncrypted String?
+  recoveryCodes          String?
+  verifiedAt             DateTime?
+  attempts               Int       @default(0)
+  expiresAt              DateTime
+  createdAt              DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   String? // JSON string; never store passwords or raw tokens
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+/* ------------------------------------------------------------------ Phase 2 */
+
+model Follow {
+  id         String @id @default(cuid())
+  followerId String
+  follower   User   @relation("Following", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User   @relation("Followers", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@index([followerId, createdAt])
+}
+
+model Post {
+  id          String   @id @default(cuid())
+  authorId    String
+  author      User     @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  communityId String?
+  community   Community? @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  // "POST" | "PROJECT" | "ACHIEVEMENT" | "QUESTION" | "MATERIAL" | "NEWS"
+  kind String @default("POST")
+  title String?
+  body  String
+  // Optional knowledge area; feeds recommendation and exploration filters.
+  area String?
+  // "PUBLIC" | "MEMBERS" (community posts are always members-only in Phase 2).
+  visibility String @default("MEMBERS")
+
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  likes    PostLike[]
+  comments Comment[]
+  saves    SavedPost[]
+
+  @@index([authorId, createdAt])
+  @@index([communityId, createdAt])
+  @@index([createdAt])
+}
+
+model PostLike {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@index([userId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+}
+
+model SavedPost {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@index([userId, createdAt])
+}
+
+model Community {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String
+  rules       String?
+  area        String?
+  ownerId     String
+  owner       User     @relation("CommunityOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  members  CommunityMember[]
+  posts    Post[]
+  messages CommunityMessage[]
+
+  @@index([area])
+}
+
+model CommunityMember {
+  id          String   @id @default(cuid())
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // "MEMBER" | "MODERATOR" | "OWNER"
+  role        String   @default("MEMBER")
+  joinedAt    DateTime @default(now())
+
+  @@unique([communityId, userId])
+  @@index([userId])
+}
+
+model CommunityMessage {
+  id          String    @id @default(cuid())
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  body      String
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([communityId, createdAt])
+  @@index([authorId])
+}
+
+model Notification {
+  id      String @id @default(cuid())
+  userId  String
+  user    User   @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actorId String?
+  actor   User?  @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  // "FOLLOW" | "LIKE" | "COMMENT" | "COMMUNITY_JOIN" | "POST_REMOVED"
+  type    String
+  href    String?
+  preview String?
+  readAt  DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model NotificationPreference {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  likes       Boolean  @default(true)
+  comments    Boolean  @default(true)
+  follows     Boolean  @default(true)
+  communities Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}
+
+model CalendarEvent {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title String
+  notes String?
+  // "EVENT" | "DEADLINE" — see lib/constants/calendar.ts.
+  kind     String   @default("EVENT")
+  startsAt DateTime
+
+  // Reserved for items derived from other modules (e.g. an opportunity
+  // deadline in Phase 4), so they can be removed together with the source.
+  sourceType String?
+  sourceId   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, startsAt])
+}
+
+model UserSkill {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Catalog key from lib/constants/skills.ts (validated on write).
+  skillKey String
+  // "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
+  level String @default("BEGINNER")
+  // "SELF_DECLARED" | "VALIDATED" — VALIDATED only through a teacher decision.
+  status      String  @default("SELF_DECLARED")
+  description String?
+
+  // Provenance of a successful validation. Kept on the skill so the public
+  // profile can show who validated it without a join through request history.
+  validatedById String?
+  validatedBy   User?     @relation("SkillValidatedBy", fields: [validatedById], references: [id], onDelete: SetNull)
+  validatedAt   DateTime?
+
+  validations SkillValidation[]
+  evidences   SkillEvidence[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, skillKey])
+  @@index([userId])
+}
+
+/// Optional proof for a skill. There is no file storage in the product yet, so
+/// evidence is a titled external link the owner vouches for.
+model SkillEvidence {
+  id          String    @id @default(cuid())
+  userSkillId String
+  userSkill   UserSkill @relation(fields: [userSkillId], references: [id], onDelete: Cascade)
+
+  title String
+  // Absolute http(s) URL, validated on write.
+  url  String
+  // "CERTIFICATE" | "COURSE" | "PROJECT" | "PUBLICATION" | "OTHER"
+  kind String @default("OTHER")
+
+  createdAt DateTime @default(now())
+
+  @@index([userSkillId, createdAt])
+}
+
+/// Invite sent by a skill owner to a teacher. One row per (skill, teacher);
+/// a declined invite can be re-sent, which resets it to PENDING.
+model SkillValidation {
+  id          String    @id @default(cuid())
+  userSkillId String
+  userSkill   UserSkill @relation(fields: [userSkillId], references: [id], onDelete: Cascade)
+
+  teacherId String
+  teacher   User   @relation("SkillValidationTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  requestedById String
+  requestedBy   User   @relation("SkillValidationRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+
+  // Optional note from the student explaining what to look at.
+  message String?
+  // "PENDING" | "APPROVED" | "DECLINED"
+  status  String  @default("PENDING")
+  // Teacher's note, set together with the decision.
+  note        String?
+  respondedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@unique([userSkillId, teacherId])
+  @@index([teacherId, status, createdAt])
+  @@index([userSkillId])
+  @@index([requestedById])
+}
+
+/// A portfolio entry owned by one user: a course, certificate or achievement.
+/// Entries are self-declared and independent from the skill passport.
+model PortfolioItem {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "COURSE" | "CERTIFICATE" | "ACHIEVEMENT"
+  kind  String
+  title String
+  // Institution, school, organizer or issuer. Optional.
+  issuer String?
+  // Date-only in UTC; null when the person does not remember it.
+  completedAt DateTime?
+  // Optional external proof, http(s) only.
+  url         String?
+  description String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, kind, createdAt])
+}
+
+/* --------------------------------------------------------------- Phase 3 — resume */
+
+/// Resume customization. The document itself is always assembled from the
+/// profile, skills, portfolio and completed projects, so nothing is invented.
+/// Objective and section toggles live here; the PDF is generated on demand.
+model Resume {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  objective String?
+  // Contact shows the account e-mail and the city/state from the profile.
+  includeContact   Boolean @default(true)
+  includeSkills    Boolean @default(true)
+  includePortfolio Boolean @default(true)
+  includeProjects  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/* --------------------------------------------------------------- Phase 3 — projects */
+
+model Project {
+  id          String @id @default(cuid())
+  ownerId     String
+  owner       User   @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String
+  area        String?
+  // "OPEN" | "IN_PROGRESS" | "COMPLETED"
+  status      String    @default("OPEN")
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members    ProjectMember[]
+  tasks      ProjectTask[]
+  milestones ProjectMilestone[]
+  files      ProjectFile[]
+
+  @@index([status, createdAt])
+  @@index([ownerId])
+}
+
+model ProjectMember {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // "OWNER" | "MEMBER"
+  role      String  @default("MEMBER")
+  joinedAt  DateTime @default(now())
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model ProjectTask {
+  id        String    @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  title     String
+  done      Boolean   @default(false)
+  // Optional date-only deadline, stored at UTC midnight.
+  dueAt     DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+/// A checkpoint on the project's roadmap. Visible only to participants, like
+/// tasks, and frozen once the project is completed.
+model ProjectMilestone {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String?
+  done        Boolean   @default(false)
+  completedAt DateTime?
+  // Optional date-only target, stored at UTC midnight.
+  dueAt       DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+/// A private project attachment. Bytes live in a private S3-compatible bucket
+/// or, without one, outside the web root on local disk; only participants can
+/// list or download them through an authenticated route. Original name, size
+/// and content type are kept for display and download headers.
+model ProjectFile {
+  id         String  @id @default(cuid())
+  projectId  String
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploaderId String
+  uploader   User    @relation("ProjectFileUploader", fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  name       String
+  // Random name on disk, never derived from user input.
+  storedName String @unique
+  mimeType   String
+  size       Int
+  createdAt  DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([uploaderId])
+}
+
+/* ------------------------------------------------------------ Phase 4 — opportunities */
+
+/// Institutional identity of a company or university account. An organization
+/// starts PENDING and only publishes opportunities after a platform admin
+/// approves it. Review decisions are also written to the audit log.
+model Organization {
+  id      String @id @default(cuid())
+  ownerId String @unique
+  owner   User   @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  legalName   String
+  description String
+  website     String?
+  city        String?
+  state       String?
+
+  // "PENDING" | "APPROVED" | "REJECTED"
+  status String @default("PENDING")
+
+  reviewNote   String?
+  reviewedById String?
+  reviewedBy   User?     @relation("OrganizationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  opportunities Opportunity[]
+  documents     OrganizationDocument[]
+
+  @@index([status, updatedAt])
+}
+
+/// Private proof of the organization's legal existence (e.g. a statute or a
+/// registration document). Bytes live in a private S3-compatible bucket or, on
+/// local disk without one; only the owner and the platform team can list or
+/// download them. Uploads are checked against the
+/// declared file signature, but there is no malware scanning at this stage —
+/// the interface says so instead of implying protection that does not exist.
+model OrganizationDocument {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploaderId     String
+  uploader       User         @relation("OrganizationDocumentUploader", fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  name       String
+  // Random name on disk, never derived from user input.
+  storedName String @unique
+  mimeType   String
+  size       Int
+  // "PENDING" | "APPROVED" | "REJECTED"
+  status     String @default("PENDING")
+  reviewNote String?
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([uploaderId])
+}
+
+/// A real opportunity published by an approved organization. Deadline is a
+/// date-only value stored at UTC midnight, like project deadlines.
+model Opportunity {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdById String
+  createdBy   User   @relation("OpportunityCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  title       String
+  description String
+  // "INTERNSHIP" | "SCHOLARSHIP" | "OLYMPIAD" | "COURSE" | "EVENT" | "PROGRAM"
+  category    String
+  // "REMOTE" | "HYBRID" | "ONSITE"
+  modality    String
+  location    String?
+  // Free text with what the organization asks for; never machine-filtered.
+  requirements String?
+  // JSON array of EducationLevel values; empty means open to any level.
+  educationLevels String @default("[]")
+  minAge Int?
+  maxAge Int?
+  // Application deadline, UTC midnight.
+  deadline DateTime
+  // "PUBLISHED" | "CLOSED"
+  status String @default("PUBLISHED")
+
+  // Set by moderation after a report; a hidden opportunity is out of the
+  // public list and detail for everyone except the owner and the team.
+  hiddenAt     DateTime?
+  hiddenReason String?
+  hiddenById   String?
+  hiddenBy     User?     @relation("OpportunityModerator", fields: [hiddenById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  saves        SavedOpportunity[]
+  applications OpportunityApplication[]
+
+  @@index([status, deadline])
+  @@index([organizationId, createdAt])
+  @@index([category])
+}
+
+model SavedOpportunity {
+  id            String      @id @default(cuid())
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([opportunityId, userId])
+  @@index([userId, createdAt])
+}
+
+/// One application per person and opportunity. The calendar deadline entry is
+/// created together and removed when the application is withdrawn.
+model OpportunityApplication {
+  id            String      @id @default(cuid())
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  message String?
+  // "APPLIED" | "WITHDRAWN"
+  status String @default("APPLIED")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([opportunityId, userId])
+  @@index([userId, createdAt])
+  @@index([opportunityId, status])
+}
+
+/* --------------------------------------------------------------- Phase 5 — NEXA AI */
+
+/// One chat thread per person. The provider key never leaves the server; the
+/// model name and endpoint come from the environment.
+model AiConversation {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation("AiConversationOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  title     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages AiMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+/// A single turn of a conversation. Token counts are whatever the provider
+/// reported for that reply; null means the provider did not report usage, and
+/// the interface shows that instead of estimating a cost.
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  // "USER" | "ASSISTANT"
+  role             String
+  content          String
+  promptTokens     Int?
+  completionTokens Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  reporterId  String?
+  reporter    User?    @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+
+  // "POST" | "COMMENT" | "PROFILE" | "COMMUNITY" | "COMMUNITY_MESSAGE" | "OPPORTUNITY"
+  targetType String
+  targetId   String
+  // "SPAM" | "HARASSMENT" | "HATE" | "ADULT" | "MINOR_SAFETY" | "MISINFORMATION" | "OTHER"
+  reason     String
+  details    String?
+  // "OPEN" | "RESOLVED" | "DISMISSED"
+  status     String   @default("OPEN")
+
+  resolvedById  String?
+  resolvedBy    User?  @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolutionNote String?
+  resolvedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+}
