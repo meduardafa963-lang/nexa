@@ -37,12 +37,14 @@ services:
       - key: NEXT_PUBLIC_SITE_URL
         sync: false
       # NEXA AI (OpenAI-compatible provider; Gemini is configured this way).
+      # AI_MODEL is an ordered, comma-separated list: if the first model is
+      # overloaded or retired, the next one is tried automatically.
       - key: AI_API_KEY
         sync: false
       - key: AI_BASE_URL
         value: https://generativelanguage.googleapis.com/v1beta/openai
       - key: AI_MODEL
-        value: gemini-3.5-flash-lite
+        value: gemini-3.5-flash-lite,gemini-3.1-flash-lite
       - key: AI_DAILY_MESSAGE_LIMIT
         value: "20"
       - key: AI_MAX_OUTPUT_TOKENS
