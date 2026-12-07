@@ -8,7 +8,10 @@ export type AiConfig = {
   apiKey: string;
   baseUrl: string;
   model: string;
+  /** Daily cap for free-tier accounts. */
   dailyLimit: number;
+  /** Daily cap for Premium accounts (configurable, higher by default). */
+  premiumDailyLimit: number;
   maxOutputTokens: number;
 };
 
@@ -29,6 +32,7 @@ export function getAiConfig(): AiConfig | null {
     baseUrl,
     model,
     dailyLimit: boundedInt("AI_DAILY_MESSAGE_LIMIT", 20, 1, 500),
+    premiumDailyLimit: boundedInt("AI_PREMIUM_DAILY_MESSAGE_LIMIT", 200, 1, 5000),
     maxOutputTokens: boundedInt("AI_MAX_OUTPUT_TOKENS", 800, 100, 4000),
   };
 }

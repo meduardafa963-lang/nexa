@@ -14,6 +14,7 @@ import { rateLimit } from "@/lib/auth/rate-limit";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { can } from "@/lib/rbac";
+import { resolveAiDailyLimit } from "@/lib/plans";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,12 +78,18 @@ export async function POST(request: Request) {
     if (!owned) return jsonError("Conversa não encontrada.", 404);
   }
 
+  const dailyLimit = resolveAiDailyLimit(
+    user.plan,
+    config.dailyLimit,
+    config.premiumDailyLimit,
+  );
+
   const usedToday = await countMessagesToday(user.id);
-  if (usedToday >= config.dailyLimit) {
+  if (usedToday >= dailyLimit) {
     return jsonError(
-      `Você atingiu o limite de ${config.dailyLimit} mensagens por dia. O limite volta a zero à meia-noite (UTC).`,
+      `Você atingiu o limite de ${dailyLimit} mensagens por dia. O limite volta a zero à meia-noite (UTC).`,
       429,
-      { limitReached: true, dailyLimit: config.dailyLimit },
+      { limitReached: true, dailyLimit },
     );
   }
 

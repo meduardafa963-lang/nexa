@@ -8,6 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { EmptyState } from "@/components/ui/empty-state";
 import { getAiConfig } from "@/lib/ai/config";
 import { countMessagesToday, getAiUsageSummary } from "@/lib/ai/usage";
+import { resolveAiDailyLimit } from "@/lib/plans";
+import { isPremium } from "@/lib/plans";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { formatDate, timeAgo } from "@/lib/utils";
@@ -19,6 +21,9 @@ const numberFormatter = new Intl.NumberFormat("pt-BR");
 export default async function AiUsagePage() {
   const user = await requireUser();
   const config = getAiConfig();
+  const dailyLimit = config
+    ? resolveAiDailyLimit(user.plan, config.dailyLimit, config.premiumDailyLimit)
+    : 0;
 
   const since = new Date(Date.now() - 30 * 86_400_000);
   const [usedToday, summary, recent] = await Promise.all([
@@ -111,7 +116,7 @@ export default async function AiUsagePage() {
               </p>
             )}
             <p className="border-t border-line pt-2 text-[11.5px] leading-relaxed text-ink-faint">
-              Limite diário: {config ? `${config.dailyLimit} mensagens` : "definido no servidor"} por
+              Limite diário: {config ? `${dailyLimit} mensagens` : "definido no servidor"} por
               conta, contado a partir da meia-noite UTC.
             </p>
           </CardContent>
@@ -134,8 +139,9 @@ export default async function AiUsagePage() {
               limite, a interface avisa e o campo fica bloqueado até o dia seguinte.
             </p>
             <p className="text-ink-faint">
-              Não há cobrança ou plano Premium ativo. A separação entre gratuito e pago ainda não
-              foi definida comercialmente.
+              {isPremium(user.plan)
+                ? "Sua conta está no plano Premium: limite diário ampliado."
+                : "Sua conta está no plano gratuito. O plano Premium ampliará o limite diário quando o provedor de pagamento estiver integrado — sem cobrança nesta versão."}
             </p>
           </CardContent>
         </Card>

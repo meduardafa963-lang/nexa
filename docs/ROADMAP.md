@@ -185,7 +185,7 @@ itens estão cobertos pelo fluxo entregue.
 **Ainda nesta fase**
 
 - Ferramentas estruturadas do chat (ações sobre competências, projetos e currículo).
-- Separação configurável entre gratuito e Premium, sem presumir preço.
+- Separação configurável entre gratuito e Premium, sem presumir preço — **entregue**: campo `plan` no modelo de conta, limite diário da NEXA AI configurável por plano (`AI_DAILY_MESSAGE_LIMIT` / `AI_PREMIUM_DAILY_MESSAGE_LIMIT`) e página Premium refletindo o plano da conta. Cobrança e preços permanecem pendentes (Fase 6).
 - Medição de custo em moeda depende de preço do provedor, ainda não definido.
 
 **Critério de saída:** resposta real transmitida de ponta a ponta (verificada no E2E com um
@@ -193,6 +193,12 @@ provedor compatível local); limite aplicado; consumo por conta mensurável em m
 tokens; recurso desligado de forma transparente sem chave.
 
 ## Fase 6 — Evolução e lançamento
+
+**Entregue (planos e preços)**
+
+- Catálogo de planos no banco (`Plan`) com valores provisórios para estudantes, professores, empresas e universidades, incluindo periodicidade, recursos e limites; assinaturas preparadas (`Subscription`) com campos para provedor de pagamentos.
+- Página `/planos` lista os planos por segmento lendo do banco; `/premium` exibe os planos de estudante com preços. Valores editáveis sem alterar código (Prisma Studio/SQL).
+- Nenhuma cobrança real é realizada; `isProvisional` marca os valores como provisórios.
 
 **Entregue (preparação de deploy)**
 
@@ -205,7 +211,7 @@ tokens; recurso desligado de forma transparente sem chave.
 
 **Pendente**
 
-- Premium com provedor de pagamentos, preços somente após validação.
+- Premium com provedor de pagamentos (catálogo e assinaturas preparados; cobrança real pendente).
 - E-mail transacional (recuperação, confirmação, verificação de responsável).
 - LGPD operacional: exportação, exclusão, consentimentos, encarregado.
 - CSP com nonce, rate limit distribuído, revisão de dependências.

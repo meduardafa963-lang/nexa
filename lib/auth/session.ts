@@ -63,6 +63,8 @@ export type SessionUser = {
   accountType: string;
   status: string;
   isPlatformAdmin: boolean;
+  plan: string;
+  premiumGrantedAt: Date | null;
   birthDate: Date;
   onboardingCompletedAt: Date | null;
   createdAt: Date;
@@ -94,6 +96,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     accountType: session.user.accountType,
     status: session.user.status,
     isPlatformAdmin: session.user.isPlatformAdmin,
+    plan: session.user.plan,
+    premiumGrantedAt: session.user.premiumGrantedAt,
     birthDate: session.user.birthDate,
     onboardingCompletedAt: session.user.onboardingCompletedAt,
     createdAt: session.user.createdAt,

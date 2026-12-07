@@ -136,8 +136,9 @@ A NEXA atende menores de idade. Segurança é requisito de arquitetura, não eta
 11. **NEXA AI sem ferramentas e sem contrato de operador.** O chat envia o texto da
     conversa (e o contexto do perfil, se autorizado) ao provedor configurado; o contrato de
     tratamento de dados com esse operador e a política de retenção ainda precisam ser
-    formalizados. Não há ferramentas que alterem dados, separação gratuito/Premium nem
-    medição de custo em moeda.
+    formalizados. Não há ferramentas que alterem dados nem medição de custo em moeda; a
+    separação configurável entre gratuito e Premium já está preparada (limite diário por
+    plano), sem cobrança nem preços definidos.
 
 ## 4. LGPD
 

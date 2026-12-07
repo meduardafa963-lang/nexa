@@ -54,11 +54,9 @@ em desenvolvimento. Passo a passo em `docs/DEPLOY.md`.
 (`AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`), chat com streaming em `POST /api/ai/chat`,
 histórico de conversas, contexto do perfil apenas com autorização explícita, limite diário e
 por minuto no servidor, painel de consumo em `/nexa-ai/uso` e desligamento transparente sem
-chave. Ferramentas estruturadas e separação gratuito/Premium ainda não existem.
+chave. Ferramentas estruturadas do chat ainda não existem. A separação configurável entre gratuito e Premium (limite diário da NEXA AI por plano) já está preparada. O catálogo de planos e preços provisórios agora vive no banco (`Plan`); a cobrança real permanece pendente.
 
-Não implementado: Premium, varredura de malware nos uploads, ferramentas da IA, e-mail
-transacional, CSP por nonce e histórico acadêmico estruturado. Cada página inexistente usa
-`PhaseCard`/`EmptyState` para dizer isso de forma explícita.
+Entregue (Fase 6 parcial): catálogo de planos e preços provisórios no banco (`Plan`), assinaturas preparadas (`Subscription`), página `/planos` e `/premium` refletindo os valores do banco. Checkout fictício em `/premium/checkout` simula a ativação de assinatura (provedor `SIMULATED`), concedendo Premium e registrando auditoria. Ainda não implementado: cobrança real (provedor de pagamentos), varredura de malware nos uploads, ferramentas da IA, e-mail transacional, CSP por nonce e histórico acadêmico estruturado.
 
 ## Regras invioláveis
 

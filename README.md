@@ -16,8 +16,10 @@ comunidades, oportunidades e inteligência artificial em uma experiência única
 > salvar, candidatura com elegibilidade no servidor, moderação de anúncios, diretório de
 > instituições e comprovação documental privada), verificação em duas etapas por app
 > autenticador e chat da NEXA AI com streaming e limite diário (quando o provedor está
-> configurado no servidor) são funcionais. Premium ainda não existe — e a interface
-> **informa isso explicitamente** em vez de exibir conteúdo simulado.
+> configurado no servidor) são funcionais. A separação entre gratuito e Premium (limite
+> diário da NEXA AI por plano) já está preparada, mas a cobrança e os preços ainda não
+> existem — e a interface **informa isso explicitamente** em vez de simular uma
+> assinatura.
 
 ---
 

@@ -56,6 +56,145 @@ const accounts = [
   },
 ] as const;
 
+const plans = [
+  {
+    key: "STUDENT_FREE",
+    name: "NEXA Free",
+    accountTypes: ["STUDENT"],
+    kind: "FREE",
+    priceCents: 0,
+    period: "MONTHLY",
+    priceOnRequest: false,
+    features: [
+      "Perfil acadêmico.",
+      "Passaporte de Competências.",
+      "Comunidades e projetos.",
+      "Acesso às oportunidades.",
+      "Currículo básico.",
+      "Acesso básico à NEXA AI.",
+    ],
+    limits: { aiDailyMessages: 20 },
+  },
+  {
+    key: "STUDENT_PREMIUM",
+    name: "NEXA Premium",
+    accountTypes: ["STUDENT"],
+    kind: "PAID",
+    priceCents: 990,
+    period: "MONTHLY",
+    priceOnRequest: false,
+    features: [
+      "Tudo do plano Free.",
+      "Limite ampliado de uso da NEXA AI.",
+      "Modelos avançados de currículo.",
+      "Relatórios detalhados de desenvolvimento.",
+      "Ferramentas avançadas de planejamento.",
+      "Recursos adicionais de personalização.",
+    ],
+    limits: { aiDailyMessages: 200 },
+  },
+  {
+    key: "TEACHER_FREE",
+    name: "Professor Gratuito",
+    accountTypes: ["TEACHER"],
+    kind: "FREE",
+    priceCents: 0,
+    period: "MONTHLY",
+    priceOnRequest: false,
+    features: [
+      "Perfil profissional.",
+      "Participação em comunidades.",
+      "Compartilhamento de materiais.",
+      "Orientação de estudantes.",
+      "Validação de competências quando convidados.",
+      "Participação em projetos autorizados.",
+    ],
+    limits: { aiDailyMessages: 20 },
+  },
+  {
+    key: "COMPANY_ESSENTIAL",
+    name: "Empresa Essencial",
+    accountTypes: ["COMPANY"],
+    kind: "PAID",
+    priceCents: 4990,
+    period: "MONTHLY",
+    priceOnRequest: false,
+    features: [
+      "Perfil institucional.",
+      "Divulgação da empresa.",
+      "Publicação limitada de oportunidades.",
+      "Gerenciamento de oportunidades.",
+    ],
+    limits: { opportunityPublications: 10 },
+  },
+  {
+    key: "COMPANY_PRO",
+    name: "Empresa Pro",
+    accountTypes: ["COMPANY"],
+    kind: "PAID",
+    priceCents: 9990,
+    period: "MONTHLY",
+    priceOnRequest: false,
+    features: [
+      "Tudo do Essencial.",
+      "Maior limite de publicações.",
+      "Painel de gerenciamento.",
+      "Acesso a portfólios públicos conforme permissões.",
+      "Estatísticas de visualização e interesse.",
+    ],
+    limits: { opportunityPublications: 50 },
+  },
+  {
+    key: "UNIVERSITY_ESSENTIAL",
+    name: "Universidade Essencial",
+    accountTypes: ["UNIVERSITY"],
+    kind: "PAID",
+    priceCents: 9990,
+    period: "MONTHLY",
+    priceOnRequest: false,
+    features: [
+      "Perfil institucional.",
+      "Divulgação de cursos e eventos.",
+      "Publicação de bolsas e oportunidades.",
+      "Painel institucional.",
+    ],
+    limits: { opportunityPublications: 20 },
+  },
+  {
+    key: "UNIVERSITY_PRO",
+    name: "Universidade Pro",
+    accountTypes: ["UNIVERSITY"],
+    kind: "PAID",
+    priceCents: 19990,
+    period: "MONTHLY",
+    priceOnRequest: false,
+    features: [
+      "Tudo do Essencial.",
+      "Maior limite de publicações.",
+      "Divulgação de programas acadêmicos.",
+      "Divulgação de pesquisas e bolsas.",
+      "Estatísticas de alcance.",
+      "Ferramentas institucionais avançadas.",
+    ],
+    limits: { opportunityPublications: 100 },
+  },
+  {
+    key: "UNIVERSITY_ENTERPRISE",
+    name: "Universidade Enterprise",
+    accountTypes: ["UNIVERSITY"],
+    kind: "CUSTOM",
+    priceCents: 0,
+    period: "CUSTOM",
+    priceOnRequest: true,
+    features: [
+      "Soluções para grandes instituições.",
+      "Recursos e integrações personalizados.",
+      "Condições comerciais negociadas.",
+    ],
+    limits: { opportunityPublications: null },
+  },
+] as const;
+
 async function main() {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
 
@@ -93,6 +232,38 @@ async function main() {
       },
     });
     console.log(`✓ criado: ${account.email} (${account.accountType})`);
+  }
+
+  for (const plan of plans) {
+    await prisma.plan.upsert({
+      where: { key: plan.key },
+      update: {
+        name: plan.name,
+        accountTypes: JSON.stringify(plan.accountTypes),
+        kind: plan.kind,
+        priceCents: plan.priceCents,
+        period: plan.period,
+        priceOnRequest: plan.priceOnRequest,
+        features: JSON.stringify(plan.features),
+        limits: JSON.stringify(plan.limits),
+        isProvisional: true,
+        isActive: true,
+      },
+      create: {
+        key: plan.key,
+        name: plan.name,
+        accountTypes: JSON.stringify(plan.accountTypes),
+        kind: plan.kind,
+        priceCents: plan.priceCents,
+        period: plan.period,
+        priceOnRequest: plan.priceOnRequest,
+        features: JSON.stringify(plan.features),
+        limits: JSON.stringify(plan.limits),
+        isProvisional: true,
+        isActive: true,
+      },
+    });
+    console.log(`✓ plano: ${plan.key}`);
   }
 
   console.log(`\nSenha das contas de demonstração: ${DEMO_PASSWORD}`);

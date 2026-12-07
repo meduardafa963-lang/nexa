@@ -22,6 +22,7 @@ import { buttonStyles } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAiConfig } from "@/lib/ai/config";
 import { countMessagesToday } from "@/lib/ai/usage";
+import { resolveAiDailyLimit } from "@/lib/plans";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { timeAgo } from "@/lib/utils";
@@ -59,6 +60,9 @@ export default async function NexaAiPage({
   const user = await requireUser();
   const params = await searchParams;
   const config = getAiConfig();
+  const dailyLimit = config
+    ? resolveAiDailyLimit(user.plan, config.dailyLimit, config.premiumDailyLimit)
+    : 0;
 
   const [usedToday, conversations] = await Promise.all([
     countMessagesToday(user.id),
@@ -222,7 +226,7 @@ AI_DAILY_MESSAGE_LIMIT=20`}
               key={selected?.id ?? "new"}
               conversationId={selected?.id ?? null}
               initialMessages={initialMessages}
-              dailyLimit={config.dailyLimit}
+              dailyLimit={dailyLimit || config?.dailyLimit || 20}
               usedToday={usedToday}
             />
 
@@ -236,7 +240,7 @@ AI_DAILY_MESSAGE_LIMIT=20`}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Coins className="size-3.5" aria-hidden />
-                Limite de {config.dailyLimit} mensagens por dia (UTC).
+                Limite de {dailyLimit || config?.dailyLimit || 20} mensagens por dia (UTC).
               </span>
             </div>
           </div>

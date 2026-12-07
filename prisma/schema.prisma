@@ -32,6 +32,12 @@ model User {
   // seed/database. Gates /admin in Phase 4.
   isPlatformAdmin Boolean @default(false)
 
+  // Subscription plan: "FREE" (default) or "PREMIUM". No price or billing is
+  // wired yet (Phase 6); the value is granted by the payment provider once it
+  // is integrated. It drives configurable limits (e.g. NEXA AI daily cap).
+  plan String @default("FREE")
+  premiumGrantedAt DateTime?
+
   // Age assurance. birthDate is required because eligibility rules, age-gated
   // opportunities and minor protections depend on it (LGPD data minimization:
   // date only, never displayed publicly).
@@ -86,6 +92,7 @@ model User {
   mfa                     UserMfa?
   mfaChallenges           MfaChallenge[] @relation("MfaChallengeOwner")
   aiConversations         AiConversation[] @relation("AiConversationOwner")
+  subscriptions           Subscription[]
 
   @@index([accountType])
 }
@@ -817,4 +824,71 @@ model Report {
 
   @@index([status, createdAt])
   @@index([targetType, targetId])
+}
+
+
+/* --------------------------------------------------------------- Phase 6 — plans & billing (catalog) */
+
+/// Commercial plan offered by NEXA. Prices and limits live here so they can be
+/// changed without modifying code (edit via Prisma Studio or SQL). All prices
+/// are provisional until the payment provider is integrated.
+model Plan {
+  id          String   @id @default(cuid())
+  /// Stable key referenced by User.plan and by future subscriptions.
+  key         String   @unique
+  name        String
+  /// Account types this plan applies to (JSON string array of AccountType).
+  accountTypes String  @default("[]")
+  /// "FREE" | "PAID" | "INSTITUTIONAL" | "CUSTOM"
+  kind        String   @default("FREE")
+  /// Price in cents (integer) to avoid floating point. 0 for free / on request.
+  priceCents  Int      @default(0)
+  currency    String   @default("BRL")
+  /// "MONTHLY" | "YEARLY" | "ONE_TIME" | "CUSTOM"
+  period      String   @default("MONTHLY")
+  /// When true, the price is negotiated rather than fixed.
+  priceOnRequest Boolean @default(false)
+  /// Provisional prices must stay clearly marked until validated by the owner.
+  isProvisional Boolean @default(true)
+  /// Whether the plan is currently offered.
+  isActive    Boolean  @default(true)
+  /// Human-readable feature list (JSON string array).
+  features    String   @default("[]")
+  /// Limits as a JSON object, e.g. {"aiDailyMessages":200}.
+  limits      String   @default("{}")
+  /// Future payment provider price id (Stripe/Asaas/etc.).
+  providerPriceId String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@index([kind, isActive])
+}
+
+/// A plan assigned to an account. Prepared for a future payment provider; no
+/// charge is performed while the provider is not integrated.
+model Subscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId    String
+  plan      Plan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  /// "ACTIVE" | "TRIALING" | "PAST_DUE" | "CANCELED" | "EXPIRED"
+  status    String   @default("ACTIVE")
+  startedAt DateTime @default(now())
+  currentPeriodEnd DateTime?
+  canceledAt DateTime?
+
+  /// Future payment provider integration fields.
+  provider  String?
+  providerSubscriptionId String? @unique
+  providerCustomerId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([planId])
 }

@@ -200,6 +200,15 @@ gerar tabelas próprias quando existirem.
 **Fase 6 — evolução**
 `Subscription`, `PaymentEvent`, `ConsentRecord`, `DataRequest` (LGPD), `EmailToken`.
 
+### Fase 6 — planos e assinaturas (entregue nesta etapa)
+
+| Tabela | Campos principais | Regras |
+| --- | --- | --- |
+| `Plan` | `key` unique, `name`, `accountTypes` (JSON), `kind`, `priceCents`, `currency`, `period`, `priceOnRequest`, `isProvisional`, `isActive`, `features` (JSON), `limits` (JSON), `providerPriceId?` | catálogo de planos comerciais; valores provisórios e editáveis sem alterar código; `kind` FREE/PAID/INSTITUTIONAL/CUSTOM; preço em centavos |
+| `Subscription` | `userId`, `planId`, `status`, `startedAt`, `currentPeriodEnd?`, `canceledAt?`, `provider?`, `providerSubscriptionId?`, `providerCustomerId?` | assinatura de uma conta a um plano; preparada para provedor de pagamentos (sem cobrança real); `status` ACTIVE/TRIALING/PAST_DUE/CANCELED/EXPIRED |
+
+O campo `User.plan` ("FREE"/"PREMIUM") permanece para o limite diário da NEXA AI e é compatível com a chave do plano de estudante. A tabela `Plan` é a fonte de verdade para preços e recursos; a tabela `Subscription` registra a adesão quando o pagamento for ativado.
+
 ## 3. Convenções
 
 - IDs `cuid()`; nunca sequenciais expostos.

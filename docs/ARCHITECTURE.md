@@ -115,7 +115,8 @@ Ordem de construção planejada (cada fase depende da anterior):
    `lib/auth/mfa.ts`, ações em `app/actions/mfa.ts`).
 5. NEXA AI — **núcleo entregue**: provedor OpenAI-compatible via env, chat com streaming no
    Route Handler, histórico, contexto opt-in, limites e painel de consumo. Ferramentas
-   estruturadas e separação gratuito/Premium continuam pendentes.
+   estruturadas continuam pendentes; a separação configurável entre gratuito e Premium
+   (limite diário da NEXA AI por plano) já está preparada, sem cobrança (Fase 6).
 6. Evolução (Premium, acessibilidade, testes completos, LGPD operacional).
 
 ## 7. Mutações e concorrência

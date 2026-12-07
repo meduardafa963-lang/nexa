@@ -40,6 +40,7 @@ export default defineConfig({
       AI_BASE_URL: "http://127.0.0.1:3199/v1",
       AI_MODEL: "test-model",
       AI_DAILY_MESSAGE_LIMIT: "2",
+      AI_PREMIUM_DAILY_MESSAGE_LIMIT: "5",
       AI_MAX_OUTPUT_TOKENS: "120",
     },
   },
